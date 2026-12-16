@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Аудит и отчёты{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Журнал аудита и экспорт отчётов</h1>
+  <div class="actions-row">
+    <a class="btn primary" href="/reports/audit.csv?action={{ action|urlencode }}&username={{ username|urlencode }}">Экспорт CSV</a>
+    <a class="btn" href="/reports/audit.json?action={{ action|urlencode }}&username={{ username|urlencode }}">Экспорт JSON</a>
+    <a class="btn" href="/reports/eco.json">Эко-отчёт JSON</a>
+  </div>
+</div>
+
+<form method="get" action="/reports" class="filters card">
+  <label>Действие
+    <select name="action">
+      <option value="">— все —</option>
+      {% for a in actions %}<option value="{{ a }}" {% if a == action %}selected{% endif %}>{{ a }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Пользователь
+    <select name="username">
+      <option value="">— все —</option>
+      {% for u in usernames %}<option value="{{ u }}" {% if u == username %}selected{% endif %}>{{ u }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="btn primary" type="submit">Применить</button>
+  <a class="btn" href="/reports">Сбросить</a>
+</form>
+
+<div class="card table-wrap">
+  <p class="muted small">Показаны последние записи (не более 300). Экспорт выгружает все записи с учётом фильтров; факт экспорта фиксируется в журнале.</p>
+  <table>
+    <tr><th>ID</th><th>Время</th><th>Пользователь</th><th>Действие</th><th>Сущность</th><th>ID сущности</th><th>Детали</th></tr>
+    {% for l in logs %}
+    <tr>
+      <td>{{ l.id }}</td>
+      <td>{{ l.created_at|fmt_dt('%d.%m.%Y %H:%M:%S') }}</td>
+      <td>{{ l.username }}</td>
+      <td><code>{{ l.action }}</code></td>
+      <td>{{ l.entity_type or '—' }}</td>
+      <td>{{ l.entity_id or '—' }}</td>
+      <td class="small">{{ l.details }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">Записи не найдены.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

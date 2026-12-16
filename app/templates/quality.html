@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Качество данных{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Качество доменных данных</h1>
+  <div class="actions-row">
+    {% if user.role in ('steward', 'storage_admin') %}
+    <form method="post" action="/quality/run" class="inline"><button class="btn primary" type="submit">Запустить проверку</button></form>
+    {% endif %}
+  </div>
+</div>
+<p class="muted small">Сформировано: {{ report.generated_at|fmt_dt }} · проверено записей: <b>{{ report.total_records }}</b></p>
+
+<div class="grid cards-4">
+  <div class="card stat">
+    <div class="label">Пустые обязательные поля</div>
+    <div class="value">{{ report.totals.empty }}</div>
+    <div class="sub">доля записей: {{ report.shares.empty|pct }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Нарушения формата и правил</div>
+    <div class="value">{{ report.totals.verify }}</div>
+    <div class="sub">доля записей: {{ report.shares.verify|pct }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Аномалии (выбросы IQR)</div>
+    <div class="value">{{ report.totals.anomaly }}</div>
+    <div class="sub">доля записей: {{ report.shares.anomaly|pct }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Записей с дефектами</div>
+    <div class="value">{{ report.problems|length }}</div>
+    <div class="sub">по всем таблицам</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Сводка по таблицам</h3>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Таблица</th><th>Записей</th><th>Пустые</th><th>Формат/правила</th><th>Противоречия</th><th>Аномалии</th><th>С дефектами</th></tr>
+      {% for key, t in report.by_table.items() %}
+      <tr>
+        <td><a href="/quality?table={{ key }}">{{ t.label }}</a></td>
+        <td>{{ t.total }}</td>
+        <td>{{ t.empty }}</td>
+        <td>{{ t.verify }}</td>
+        <td>{{ t.contradiction }}</td>
+        <td>{{ t.anomaly }} <span class="muted small">({{ t.anomaly_group }})</span></td>
+        <td><b>{{ t.flagged }}</b></td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  <p class="muted small">Правила: <code>empty:*</code> — пустое обязательное поле; <code>format:*</code> / <code>logic:*</code> — нарушение формата (рег. выражения номеров, телефонов, email, дат) и логики; <code>contradiction:*</code> — ссылочные и смысловые противоречия (неизвестный полис/клиент, выплата &gt; ущерба, ущерб &gt; страховой суммы); <code>anomaly:*</code> — статистические выбросы (IQR, k=3.0) и дубли ключей.</p>
+</div>
+
+<div class="card">
+  <h3>Проблемные записи {% if table %}(таблица: {{ table }}){% endif %}</h3>
+  <div class="tabs">
+    <a href="/quality" class="{% if not table %}active{% endif %}">Все</a>
+    {% for key, t in report.by_table.items() %}
+    <a href="/quality?table={{ key }}" class="{% if table == key %}active{% endif %}">{{ t.label }}</a>
+    {% endfor %}
+  </div>
+  <p class="muted small">Показано {{ shown }} из {{ filtered_total }}.</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Таблица</th><th>ID</th><th>Ключ записи</th><th>Флаги</th></tr>
+      {% for p in problems %}
+      <tr>
+        <td>{{ p.table_label }}</td>
+        <td>{{ p.record_id }}</td>
+        <td><code>{{ p.key }}</code></td>
+        <td>
+          {% for fl in p.flags %}
+            {% set cat, code = fl.split(':', 1) %}
+            <span class="badge flag-{{ cat }}">{{ code }}</span>
+          {% endfor %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Проблемных записей не найдено.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

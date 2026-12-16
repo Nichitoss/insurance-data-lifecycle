@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Об авторе{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Об авторе и о системе</h1>
+</div>
+<div class="card">
+  <h3>Курсовая работа</h3>
+  <p>Тема: «Система управления жизненным циклом данных страховой компании».<br>
+  Дисциплина: «Экология данных».</p>
+  <h3>Автор</h3>
+  <dl class="kv">
+    <dt>ФИО</dt><dd>{{ settings.author_fio }}</dd>
+    <dt>Учебная группа</dt><dd>{{ settings.author_group }}</dd>
+    <dt>Учебное заведение</dt><dd>{{ settings.author_university }}</dd>
+    <dt>Контакты</dt><dd>{{ settings.author_contacts }}</dd>
+    <dt>Опыт в предметной области</dt><dd>{{ settings.author_experience }}</dd>
+    <dt>Начало работы</dt><dd>{{ settings.author_start }}</dd>
+    <dt>Завершение работы</dt><dd>{{ settings.author_end }}</dd>
+  </dl>
+  <h3>Назначение системы</h3>
+  <p>Учебная информационная система для управления жизненным циклом данных страховой компании: инвентаризация и каталогизация объектов данных, контроль избыточности и актуальности («тёмные данные», дубликаты, версии, retention-правила), оценка качества доменных записей, архивирование в MongoDB, безопасное удаление и обезличивание ПДн, резервное копирование и восстановление, журнал аудита и расчёт интегрального индекса экологичности данных.</p>
+  <h3>Технологический стек</h3>
+  <p>Python, FastAPI, Jinja2, SQLAlchemy (SQLite), MongoDB (Docker), Chart.js, Fernet/PBKDF2.</p>
+  <p class="muted small">Реквизиты автора задаются переменными <code>AUTHOR_*</code> в файле <code>.env</code>.</p>
+</div>
+{% endblock %}

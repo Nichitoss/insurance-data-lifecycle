@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Жизненный цикл{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Управление жизненным циклом данных</h1>
+  <div class="actions-row">
+    {% if user.role in ('steward', 'storage_admin') %}
+    <form method="post" action="/lifecycle/auto" class="inline"><button class="btn primary" type="submit">Применить retention-правила (авто)</button></form>
+    {% endif %}
+    {% if user.role == 'storage_admin' %}
+    <form method="post" action="/lifecycle/anonymize" class="inline" onsubmit="return confirm('Обезличить ПДн всех клиентов? Операция необратима.');"><button class="btn danger" type="submit">Обезличить ПДн клиентов</button></form>
+    {% endif %}
+  </div>
+</div>
+{% if not mongo_ok %}
+<div class="alert error">MongoDB недоступна — архивирование выполняться не будет. Запустите <code>docker compose up -d</code>.</div>
+{% endif %}
+
+<div class="grid cards-4">
+  <div class="card stat"><div class="label">В архиве (MongoDB)</div><div class="value">{{ archived }}</div></div>
+  <div class="card stat"><div class="label">Удалено (безвозвратно)</div><div class="value">{{ deleted }}</div></div>
+  <div class="card stat"><div class="label">Ожидают удаления</div><div class="value">{{ pending_delete }}</div></div>
+  <div class="card stat"><div class="label">Заявок в ожидании</div><div class="value">{{ counts.pending }}</div><div class="sub">исполнено: {{ counts.executed }} · отклонено: {{ counts.rejected }} · обезличено объектов: {{ anonymized_objects }}</div></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0;">Retention-правила по категориям</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Категория</th><th>Срок хранения, дн.</th><th>Действие по истечении</th><th>Включено</th><th>Изменено</th><th></th></tr>
+      {% for r in rules %}
+      <tr>
+        <td><b>{{ r.category }}</b></td>
+        {% if user.role == 'steward' %}
+        <td><input class="small-input" type="number" name="retention_days" min="1" max="36500" value="{{ r.retention_days }}" required form="rule-form-{{ r.id }}"></td>
+        <td>
+          <select name="action" class="small-input" form="rule-form-{{ r.id }}">
+            <option value="archive" {% if r.action == 'archive' %}selected{% endif %}>архивировать</option>
+            <option value="delete" {% if r.action == 'delete' %}selected{% endif %}>удалить</option>
+          </select>
+        </td>
+        <td><input type="checkbox" name="enabled" {% if r.enabled %}checked{% endif %} form="rule-form-{{ r.id }}"></td>
+        <td class="muted small">{{ r.updated_by or '—' }}<br>{{ r.updated_at|fmt_dt }}</td>
+        <td><button class="btn small primary" type="submit" form="rule-form-{{ r.id }}">Сохранить</button></td>
+        {% else %}
+        <td>{{ r.retention_days }}</td>
+        <td><span class="badge {% if r.action == 'delete' %}bad{% else %}warn{% endif %}">{{ 'удалить' if r.action == 'delete' else 'архивировать' }}</span></td>
+        <td>{{ 'да' if r.enabled else 'нет' }}</td>
+        <td class="muted small">{{ r.updated_by or '—' }} · {{ r.updated_at|fmt_dt }}</td>
+        <td></td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% for r in rules %}
+  <form id="rule-form-{{ r.id }}" method="post" action="/lifecycle/rules/{{ r.id }}"></form>
+  {% endfor %}
+  <p class="muted small">Автоприменение: для правил с действием «архивировать» объекты с истёкшим сроком сразу переносятся в архив MongoDB; для «удалить» создаётся заявка на удаление, которая исполняется администратором хранилища после подтверждения. Объекты со статусом «ожидает удаления» автообработка пропускает.</p>
+</div>
+
+{% if user.role in ('owner', 'steward') %}
+<div class="card">
+  <h2 style="margin-top:0;">Подать заявку на операцию</h2>
+  <form method="post" action="/lifecycle/requests" class="filters">
+    <label>ID объекта <input type="number" name="object_id" min="1" required style="width:110px"></label>
+    <label>Тип операции
+      <select name="request_type">
+        <option value="archive">архивировать</option>
+        <option value="delete">удалить</option>
+        <option value="anonymize">обезличить (только ПДн)</option>
+      </select>
+    </label>
+    <label>Причина <input name="reason" maxlength="300" placeholder="обоснование операции" style="width:260px" required></label>
+    <input type="hidden" name="next" value="/lifecycle">
+    <button class="btn primary" type="submit">Создать заявку</button>
+  </form>
+  <p class="muted small">Владелец данных может подавать заявки только по объектам собственных наборов данных.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0;">Заявки на операции</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>ID</th><th>Объект</th><th>Операция</th><th>Причина</th><th>Запросил</th><th>Статус</th><th>Решение / исполнение</th>{% if user.role == 'storage_admin' %}<th>Решение</th>{% endif %}</tr>
+      {% for r in requests %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{% if r.data_object %}<b>{{ r.data_object.name }}</b><br><span class="muted small">#{{ r.object_id }} · {{ r.data_object.rel_path }}</span>{% else %}#{{ r.object_id }} (удалён из каталога){% endif %}</td>
+        <td><span class="badge">{{ r.request_type|request_label }}</span></td>
+        <td>{{ r.reason or '—' }}</td>
+        <td>{{ r.requested_by_name or r.requested_by }}<br><span class="muted small">{{ r.requested_at|fmt_dt }}</span></td>
+        <td><span class="badge {% if r.status == 'pending' %}warn{% elif r.status == 'approved' %}ok{% elif r.status == 'executed' %}good{% else %}bad{% endif %}">{{ r.status|request_status_label }}</span></td>
+        <td class="small">
+          {% if r.decided_at %}{{ r.decided_by_name or r.decided_by }} · {{ r.decided_at|fmt_dt }}{% if r.comment %}<br>«{{ r.comment }}»{% endif %}{% endif %}
+          {% if r.executed_at %}<br>исполнил: {{ r.executed_by_name or r.executed_by }} · {{ r.executed_at|fmt_dt }}{% endif %}
+        </td>
+        {% if user.role == 'storage_admin' %}
+        <td>
+          {% if r.status == 'pending' %}
+          <form method="post" action="/lifecycle/requests/{{ r.id }}/decide" class="inline">
+            <input name="comment" class="small-input" placeholder="комментарий" maxlength="300" style="width:130px">
+            <button class="btn small primary" type="submit" name="decision" value="approve">Одобрить</button>
+            <button class="btn small danger" type="submit" name="decision" value="reject">Отклонить</button>
+          </form>
+          {% else %}<span class="muted small">—</span>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="9" class="muted">Заявок пока нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <p class="muted small">Одобрение заявки сразу исполняет операцию: «архивировать» переносит объект в MongoDB и удаляет исходный файл; «удалить» перезаписывает файл случайными данными и удаляет запись и доменные строки; «обезличить» маскирует ПДн клиентов. Отклонение возвращает объект из статуса «ожидает удаления» в «активен».</p>
+</div>
+{% endblock %}

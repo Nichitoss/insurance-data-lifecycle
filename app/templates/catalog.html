@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Каталог данных{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Каталог объектов данных</h1>
+  <div class="actions-row">
+    {% if can_manage %}
+    <form method="post" action="/catalog/scan" class="inline"><button class="btn primary" type="submit">Обновить инвентаризацию источника</button></form>
+    {% endif %}
+    {% if can_create %}
+    <a class="btn" href="/catalog/new">Добавить объект</a>
+    {% endif %}
+  </div>
+</div>
+
+<form method="get" action="/catalog" class="filters card">
+  <label>Поиск (имя, путь, хеш)
+    <input name="q" value="{{ q }}" placeholder="например, policies или sha256">
+  </label>
+  <label>Категория
+    <select name="category">
+      <option value="">— все —</option>
+      {% for c in categories %}<option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Тип файла
+    <select name="ftype">
+      <option value="">— все —</option>
+      {% for f in ftypes %}<option value="{{ f }}" {% if f == ftype %}selected{% endif %}>{{ f }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Статус
+    <select name="status">
+      <option value="">— все —</option>
+      {% for s, label in [('active','Активен'), ('pending_delete','Ожидает удаления'), ('archived','В архиве'), ('deleted','Удалён')] %}
+      <option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Сортировка
+    <select name="sort">
+      {% for s, label in [('name','Наименование'), ('size','Размер'), ('created','Создан'), ('accessed','Последнее обращение'), ('modified','Изменён'), ('status','Статус'), ('version','Версия'), ('category','Категория')] %}
+      <option value="{{ s }}" {% if s == sort %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Порядок
+    <select name="order">
+      <option value="asc" {% if order == 'asc' %}selected{% endif %}>По возрастанию</option>
+      <option value="desc" {% if order == 'desc' %}selected{% endif %}>По убыванию</option>
+    </select>
+  </label>
+  <button class="btn primary" type="submit">Применить</button>
+  <a class="btn" href="/catalog">Сбросить</a>
+</form>
+
+<p class="muted">Найдено объектов: <b>{{ total }}</b> · страница {{ page }} из {{ pages }}</p>
+
+<div class="card table-wrap">
+  <table>
+    <tr>
+      <th>ID</th><th>Наименование</th><th>Категория / набор</th><th>Тип</th><th>V</th>
+      <th>Размер</th><th>Статус</th><th>Обращение</th><th>Хранить до</th><th>Метки</th><th>Действия</th>
+    </tr>
+    {% for o in items %}
+    <tr>
+      <td>{{ o.id }}</td>
+      <td><b>{{ o.name }}</b><br><span class="muted small">{{ o.rel_path }}</span></td>
+      <td>{{ o.dataset.category }}<br><span class="muted small">{{ o.dataset.name }}</span></td>
+      <td>{{ o.file_type }}</td>
+      <td>{{ o.version }}</td>
+      <td>{{ o.size_bytes|bytes }}</td>
+      <td><span class="badge {% if o.status == 'active' %}good{% elif o.status == 'pending_delete' %}warn{% elif o.status == 'archived' %}ok{% else %}bad{% endif %}">{{ o.status|status_label }}</span></td>
+      <td>{{ o.last_accessed_at|fmt_dt('%d.%m.%Y') }}</td>
+      <td>{{ o.retention_until|fmt_dt('%d.%m.%Y') }}</td>
+      <td>
+        {% if o.duplicate_of_id %}<span class="badge warn">дубликат #{{ o.duplicate_of_id }}{% if o.duplicate_confirmed %} ✓{% endif %}</span>{% endif %}
+        {% if o.is_backup %}<span class="badge">резервная копия</span>{% endif %}
+        {% if o.is_derived %}<span class="badge">производный</span>{% endif %}
+        {% if o.is_anonymized %}<span class="badge good">обезличено</span>{% endif %}
+        {% if o.dataset.sensitivity == 'pii' %}<span class="badge bad">ПДн</span>{% endif %}
+      </td>
+      <td>
+        {% if o.id in editable_ids %}
+        <a class="btn small" href="/catalog/{{ o.id }}/edit">Изм.</a>
+        <form method="post" action="/catalog/{{ o.id }}/delete" class="inline" onsubmit="return confirm('Удалить объект «{{ o.name|e }}» из каталога БД?');">
+          <button class="btn small danger" type="submit">Удалить из БД</button>
+        </form>
+        {% endif %}
+        {% if o.id in editable_ids and user.role in ('owner', 'steward') and o.status in ('active', 'pending_delete') %}
+        <form method="post" action="/lifecycle/requests" class="inline">
+          <input type="hidden" name="object_id" value="{{ o.id }}">
+          <input type="hidden" name="next" value="/catalog">
+          <select name="request_type" class="small-input">
+            <option value="archive">архив</option>
+            <option value="delete">удаление</option>
+            {% if o.dataset.sensitivity == 'pii' %}<option value="anonymize">обезличить</option>{% endif %}
+          </select>
+          <input name="reason" class="small-input" placeholder="причина" maxlength="300" required>
+          <button class="btn small" type="submit">Заявка</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="11" class="muted">Объекты не найдены.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="pagination">
+  {% if page > 1 %}
+  <a class="btn small" href="?q={{ q|urlencode }}&category={{ category|urlencode }}&ftype={{ ftype|urlencode }}&status={{ status|urlencode }}&sort={{ sort }}&order={{ order }}&page={{ page - 1 }}">← Назад</a>
+  {% endif %}
+  <span>Стр. {{ page }} / {{ pages }}</span>
+  {% if page < pages %}
+  <a class="btn small" href="?q={{ q|urlencode }}&category={{ category|urlencode }}&ftype={{ ftype|urlencode }}&status={{ status|urlencode }}&sort={{ sort }}&order={{ order }}&page={{ page + 1 }}">Вперёд →</a>
+  {% endif %}
+</div>
+{% endblock %}

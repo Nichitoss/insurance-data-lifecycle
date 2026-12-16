@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Регистрация{% endblock %}
+{% block content %}
+<div class="auth-card card">
+  <h1>Регистрация</h1>
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  <form method="post" action="/register" class="form">
+    <label>Логин (латиница, цифры, 3–32 символа) <input name="username" value="{{ username or '' }}" required maxlength="32"></label>
+    <label>ФИО <input name="fio" value="{{ fio or '' }}" maxlength="200"></label>
+    <label>Email <input type="email" name="email" value="{{ email or '' }}" maxlength="200"></label>
+    <label>Пароль (не менее 6 символов) <input type="password" name="password" required minlength="6"></label>
+    <label>Подтверждение пароля <input type="password" name="password2" required minlength="6"></label>
+    <button class="btn primary" type="submit">Зарегистрироваться</button>
+  </form>
+  <p class="muted">Новым пользователям назначается роль «Владелец данных». <a href="/login">Войти</a></p>
+</div>
+{% endblock %}

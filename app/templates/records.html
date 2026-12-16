@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Данные: {{ title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Доменные данные: {{ title }}</h1>
+</div>
+<div class="tabs">
+  {% for tname, tinfo in tables.items() %}
+  <a href="/records?table={{ tname }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if tname == table %}active{% endif %}">{{ tinfo[1] }}</a>
+  {% endfor %}
+</div>
+<form method="get" action="/records" class="filters">
+  <input type="hidden" name="table" value="{{ table }}">
+  <label>Поиск по таблице
+    <input name="q" value="{{ q }}" placeholder="значение для фильтра">
+  </label>
+  <button class="btn primary" type="submit">Найти</button>
+  <a class="btn" href="/records?table={{ table }}">Сбросить</a>
+</form>
+<p class="muted">Записей: <b>{{ total }}</b> · страница {{ page }} из {{ pages }}. Данные клиентов (ПДн) отображаются в расшифрованном виде и хранятся в БД зашифрованными (Fernet).</p>
+<div class="card table-wrap">
+  <table>
+    <tr>
+      <th>ID</th>
+      {% for col in columns %}<th>{{ labels.get(col, col) }}</th>{% endfor %}
+      <th>Дефекты качества</th>
+    </tr>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.id }}</td>
+      {% for col in columns %}<td>{{ row.cells[col] }}</td>{% endfor %}
+      <td>
+        {% for fl in row.flags %}
+          {% set cat, code = fl.split(':', 1) %}
+          <span class="badge flag-{{ cat }}">{{ code }}</span>
+        {% else %}
+          <span class="badge good">ок</span>
+        {% endfor %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ columns|length + 2 }}" class="muted">Записи не найдены.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+<div class="pagination">
+  {% if page > 1 %}<a class="btn small" href="?table={{ table }}&q={{ q|urlencode }}&page={{ page - 1 }}">← Назад</a>{% endif %}
+  <span>Стр. {{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a class="btn small" href="?table={{ table }}&q={{ q|urlencode }}&page={{ page + 1 }}">Вперёд →</a>{% endif %}
+</div>
+{% endblock %}

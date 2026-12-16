@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Резервное копирование и восстановление{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Резервное копирование и восстановление</h1>
+  <div class="actions-row">
+    <form method="post" action="/backups/create" class="inline">
+      <input type="hidden" name="backup_type" value="full">
+      <button class="btn primary" type="submit">Создать полную копию</button>
+    </form>
+    <form method="post" action="/backups/create" class="inline">
+      <input type="hidden" name="backup_type" value="incremental">
+      <button class="btn" type="submit">Создать инкрементальную копию</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <p class="muted small">Полная копия сохраняет все таблицы SQLite (кроме журнала аудита) и коллекции MongoDB (<code>archive_objects</code>, <code>metric_snapshots</code>) в JSON-файл в каталоге <code>backups/</code> с контрольной суммой SHA-256. Инкрементальная копия содержит только строки, изменённые после последней копии. Восстановление строится по цепочке «последняя полная ≤ целевой + инкрементальные»; перед восстановлением каждая копия цепочки проверяется по SHA-256.</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>ID</th><th>Тип</th><th>Файл</th><th>Создана</th><th>Размер</th><th>SHA-256</th><th>Статус</th><th>Проверка / восстановление</th><th>Содержимое</th><th>Действия</th></tr>
+      {% for row in rows %}
+      {% set b = row.backup %}
+      {% set d = row.details %}
+      <tr>
+        <td>{{ b.id }}</td>
+        <td><span class="badge {% if b.backup_type == 'full' %}ok{% else %}warn{% endif %}">{{ 'полная' if b.backup_type == 'full' else 'инкрементальная' }}</span></td>
+        <td><code>{{ b.file_name }}</code></td>
+        <td>{{ b.created_at|fmt_dt }}<br><span class="muted small">{{ b.created_by }}</span></td>
+        <td>{{ b.size_bytes|bytes }}</td>
+        <td><code title="{{ b.manifest_sha256 }}">{{ b.manifest_sha256[:16] }}…</code></td>
+        <td><span class="badge {% if b.status == 'verified' %}good{% elif b.status == 'created' %}ok{% elif b.status == 'restored' %}good{% else %}bad{% endif %}">{{ {'created':'создана','verified':'проверена','restored':'восстановлена','failed':'ошибка'}.get(b.status, b.status) }}</span></td>
+        <td class="small">{% if b.verified_at %}проверена {{ b.verified_at|fmt_dt }}{% endif %}{% if b.restored_at %}<br>восстановлена {{ b.restored_at|fmt_dt }}{% endif %}{% if not b.verified_at and not b.restored_at %}—{% endif %}</td>
+        <td class="small">{% if d.tables %}{% for tname, cnt in d.tables.items() %}{{ tname }}: {{ cnt }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}—{% endif %}</td>
+        <td>
+          <form method="post" action="/backups/{{ b.id }}/verify" class="inline"><button class="btn small" type="submit">Проверить</button></form>
+          <form method="post" action="/backups/{{ b.id }}/restore" class="inline" onsubmit="return confirm('Восстановить БД из копии #{{ b.id }}? Текущие данные в БД будут заменены данными цепочки копий.');"><button class="btn small danger" type="submit">Восстановить</button></form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="10" class="muted">Резервных копий ещё нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}DLM{% endblock %} — Система управления жизненным циклом данных</title>
+  <link rel="stylesheet" href="/static/style.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% if user %}
+<header class="topbar">
+  <div class="brand">DLM · Страховая компания</div>
+  <nav>
+    <a href="/">Дашборд</a>
+    <a href="/catalog">Каталог</a>
+    <a href="/records">Данные</a>
+    <a href="/redundancy">Избыточность</a>
+    <a href="/quality">Качество</a>
+    <a href="/lifecycle">Жизненный цикл</a>
+    {% if user.role == 'storage_admin' %}<a href="/backups">Резервные копии</a>{% endif %}
+    {% if user.role in ('storage_admin', 'auditor') %}<a href="/reports">Аудит и отчёты</a>{% endif %}
+    {% if user.role == 'storage_admin' %}<a href="/admin/users">Пользователи</a><a href="/settings">Настройки</a>{% endif %}
+    <a href="/about">Об авторе</a>
+  </nav>
+  <div class="userbox">{{ user.username }} · <span class="role">{{ user.role|role_label }}</span> <a href="/logout">Выйти</a></div>
+</header>
+{% endif %}
+<main class="container">
+  {% if flash %}<div class="alert {{ flash_type }}">{{ flash }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+<footer>Система управления жизненным циклом данных страховой компании · курсовая работа по дисциплине «Экология данных»</footer>
+</body>
+</html>

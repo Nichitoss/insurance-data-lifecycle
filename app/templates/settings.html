@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Настройки метрик{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Настройки расчёта метрик и стоимости</h1>
+</div>
+<div class="card">
+  <form method="post" action="/settings" class="form">
+    {% for item in items %}
+    <label>{{ item.description or item.key }} <span class="muted small">({{ item.key }})</span>
+      <input type="text" inputmode="decimal" name="{{ item.key }}" value="{{ item.value }}" required>
+    </label>
+    {% endfor %}
+    <button class="btn primary" type="submit">Сохранить настройки</button>
+  </form>
+  <p class="muted small">Изменение параметров влияет на расчёт токсичности, индекса, стоимости, энергопотребления и прогноза на дашборде. Все изменения фиксируются в журнале аудита (<code>settings.update</code>).</p>
+</div>
+{% endblock %}

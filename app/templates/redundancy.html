@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Избыточность и тёмные данные{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Избыточность, версии, «тёмные» и просроченные данные</h1>
+  {% if is_steward %}
+  <form method="post" action="/redundancy/confirm-all" class="inline"><button class="btn primary" type="submit">Подтвердить все дубликаты</button></form>
+  {% endif %}
+</div>
+
+<div class="grid cards-4">
+  <div class="card stat">
+    <div class="label">Группы дубликатов</div>
+    <div class="value">{{ dup_groups|length }}</div>
+    <div class="sub">копий: {{ dup_groups|map(attribute='copies')|map('length')|sum }} · {{ dup_groups|sum(attribute='wasted_bytes')|bytes }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Группы версий</div>
+    <div class="value">{{ versions|length }}</div>
+    <div class="sub">устаревших версий: {{ versions|map(attribute='old')|map('length')|sum }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">«Тёмные данные» (&gt; {{ dark_days|int }} дн.)</div>
+    <div class="value">{{ dark_objs|length }}</div>
+    <div class="sub">{{ dark_objs|sum(attribute='size_bytes')|bytes }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Просрочено хранение</div>
+    <div class="value">{{ expired|length }}</div>
+    <div class="sub">{{ expired|sum(attribute='size_bytes')|bytes }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0;">Кандидаты на очистку</h2>
+  <p>Всего кандидатов: <b>{{ candidates.count }}</b> · высвобождается: <b>{{ candidates.total_frees_bytes|bytes }}</b>. Показаны первые 100. Заявки на архивирование/удаление подаёт владелец данных или дата-стюард; исполняет администратор хранилища.</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Объект</th><th>Категория</th><th>Размер</th><th>Причина</th><th>Рекомендация</th><th>Действие</th></tr>
+      {% for c in candidates['items'][:100] %}
+      <tr>
+        <td><b>{{ c.object.name }}</b><br><span class="muted small">{{ c.object.rel_path }}</span></td>
+        <td>{{ c.object.dataset.category if c.object.dataset else '—' }}</td>
+        <td>{{ c.frees_bytes|bytes }}</td>
+        <td>{{ c.reason }}</td>
+        <td><span class="badge {% if c.action == 'delete' %}bad{% else %}warn{% endif %}">{{ 'удаление' if c.action == 'delete' else 'архивирование' }}</span></td>
+        <td>
+          {% if c.object.id in requestable %}
+          <form method="post" action="/lifecycle/requests" class="inline">
+            <input type="hidden" name="object_id" value="{{ c.object.id }}">
+            <input type="hidden" name="next" value="/redundancy">
+            <select name="request_type" class="small-input">
+              <option value="archive" {% if c.action == 'archive' %}selected{% endif %}>архив</option>
+              <option value="delete" {% if c.action == 'delete' %}selected{% endif %}>удаление</option>
+            </select>
+            <input type="hidden" name="reason" value="{{ c.reason }}">
+            <button class="btn small" type="submit">Запросить</button>
+          </form>
+          {% else %}<span class="muted small">нет прав на заявку</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">Кандидатов нет.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0;">Полные дубликаты (по SHA-256)</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Канонический объект</th><th>Копия</th><th>Размер</th><th>Метка</th><th>Подтверждение</th><th></th></tr>
+      {% for g in dup_groups %}
+      <tr>
+        <td rowspan="{{ g.copies|length }}"><b>{{ g.canonical.name }}</b><br><span class="muted small">{{ g.canonical.rel_path }}</span></td>
+        {% set copy = g.copies[0] %}
+        <td><b>{{ copy.name }}</b><br><span class="muted small">{{ copy.rel_path }}</span></td>
+        <td>{{ copy.size_bytes|bytes }}</td>
+        <td>{% if copy.is_backup %}<span class="badge">резервная копия</span>{% endif %}{% if copy.is_derived %}<span class="badge">производный</span>{% endif %}</td>
+        <td>{% if copy.duplicate_confirmed %}<span class="badge good">подтверждён</span>{% else %}<span class="badge warn">не подтверждён</span>{% endif %}</td>
+        <td>
+          {% if is_steward %}
+          <form method="post" action="/redundancy/confirm/{{ copy.id }}" class="inline">
+            <button class="btn small" type="submit">{{ 'Снять' if copy.duplicate_confirmed else 'Подтвердить' }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% for copy in g.copies[1:] %}
+      <tr>
+        <td><b>{{ copy.name }}</b><br><span class="muted small">{{ copy.rel_path }}</span></td>
+        <td>{{ copy.size_bytes|bytes }}</td>
+        <td>{% if copy.is_backup %}<span class="badge">резервная копия</span>{% endif %}{% if copy.is_derived %}<span class="badge">производный</span>{% endif %}</td>
+        <td>{% if copy.duplicate_confirmed %}<span class="badge good">подтверждён</span>{% else %}<span class="badge warn">не подтверждён</span>{% endif %}</td>
+        <td>
+          {% if is_steward %}
+          <form method="post" action="/redundancy/confirm/{{ copy.id }}" class="inline">
+            <button class="btn small" type="submit">{{ 'Снять' if copy.duplicate_confirmed else 'Подтвердить' }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      {% else %}
+      <tr><td colspan="6" class="muted">Дубликатов не найдено.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <p class="muted small">Wasted-объём по группам: {% for g in dup_groups %}{{ g.canonical.name }} — {{ g.wasted_bytes|bytes }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0;">Версии файлов</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Базовое имя</th><th>Актуальная версия</th><th>Устаревшие версии</th></tr>
+      {% for g in versions %}
+      <tr>
+        <td><b>{{ g.base }}</b></td>
+        <td>{{ g.latest.name }} <span class="badge good">v{{ g.latest.version }}</span><br><span class="muted small">{{ g.latest.rel_path }}</span></td>
+        <td>
+          {% for o in g.old %}
+          <div>{{ o.name }} <span class="badge warn">v{{ o.version }}</span> <span class="muted small">{{ o.size_bytes|bytes }} · {{ o.rel_path }}</span></div>
+          {% endfor %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3" class="muted">Групп версий не найдено.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="grid cards-2">
+  <div class="card">
+    <h3>«Тёмные данные» (первые 60 из {{ dark_objs|length }})</h3>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Объект</th><th>Размер</th><th>Последнее обращение</th></tr>
+        {% for o in dark_objs[:60] %}
+        <tr><td>{{ o.name }}<br><span class="muted small">{{ o.rel_path }}</span></td><td>{{ o.size_bytes|bytes }}</td><td>{{ o.last_accessed_at|fmt_dt('%d.%m.%Y') }}</td></tr>
+        {% else %}
+        <tr><td colspan="3" class="muted">Нет «тёмных» объектов.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Просроченные (срок хранения истёк; первые 60 из {{ expired|length }})</h3>
+    <div class="table-wrap">
+      <table>
+        <tr><th>Объект</th><th>Размер</th><th>Хранить до</th></tr>
+        {% for o in expired[:60] %}
+        <tr><td>{{ o.name }}<br><span class="muted small">{{ o.rel_path }}</span></td><td>{{ o.size_bytes|bytes }}</td><td>{{ o.retention_until|fmt_dt('%d.%m.%Y') }}</td></tr>
+        {% else %}
+        <tr><td colspan="3" class="muted">Просроченных объектов нет.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

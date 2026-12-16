@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Пользователи и роли{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Пользователи и роли (RBAC)</h1>
+</div>
+<div class="card">
+  <p class="muted small">Роли: <b>Владелец данных</b> — управляет объектами своих наборов и подаёт заявки; <b>Дата-стюард</b> — инвентаризация, качество, дубликаты, retention-правила, заявки; <b>Администратор хранилища</b> — исполнение заявок, архивирование, обезличивание, резервные копии, пользователи, настройки; <b>Аудитор</b> — просмотр и экспорт отчётов/аудита.</p>
+  <div class="table-wrap">
+    <table>
+      <tr><th>ID</th><th>Логин</th><th>ФИО</th><th>Email</th><th>Роль</th><th>Статус</th><th>Создан</th><th>Действия</th></tr>
+      {% for u in users %}
+      <tr>
+        <td>{{ u.id }}</td>
+        <td><b>{{ u.username }}</b></td>
+        <td>{{ u.fio or '—' }}</td>
+        <td>{{ u.email or '—' }}</td>
+        <td>
+          {% if u.id != user.id %}
+          <form method="post" action="/admin/users/{{ u.id }}/role" class="inline">
+            <select name="role" class="small-input">
+              {% for r in roles %}<option value="{{ r.value }}" {% if u.role == r.value %}selected{% endif %}>{{ r.value|role_label }}</option>{% endfor %}
+            </select>
+            <button class="btn small" type="submit">Сменить</button>
+          </form>
+          {% else %}{{ u.role|role_label }}{% endif %}
+        </td>
+        <td>{% if u.is_active %}<span class="badge good">активен</span>{% else %}<span class="badge bad">заблокирован</span>{% endif %}</td>
+        <td>{{ u.created_at|fmt_dt('%d.%m.%Y') }}</td>
+        <td>
+          {% if u.id != user.id %}
+          <form method="post" action="/admin/users/{{ u.id }}/toggle" class="inline">
+            <button class="btn small {% if u.is_active %}danger{% endif %}" type="submit">{{ 'Заблокировать' if u.is_active else 'Активировать' }}</button>
+          </form>
+          {% else %}<span class="muted small">текущая учётная запись</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

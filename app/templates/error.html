@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Ошибка {{ code }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 620px; margin: 60px auto; text-align: center;">
+  <h1 style="font-size: 48px; margin-bottom: 6px;">{{ code }}</h1>
+  <h2 style="margin-top: 0;">{{ title }}</h2>
+  <p class="muted">{{ message }}</p>
+  {% if user %}
+  <a class="btn primary" href="/">На дашборд</a>
+  {% else %}
+  <a class="btn primary" href="/login">Ко входу</a>
+  {% endif %}
+</div>
+{% endblock %}

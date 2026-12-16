@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Дашборд{% endblock %}
+{% block head %}<script src="/static/vendor/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Дашборд экологичности данных</h1>
+  <div class="actions-row">
+    {% if user.role in ('steward', 'storage_admin') %}
+    <form method="post" action="/metrics/snapshot" class="inline"><button class="btn primary" type="submit">Зафиксировать срез метрик</button></form>
+    {% endif %}
+    {% if user.role in ('auditor', 'storage_admin') %}
+    <a class="btn" href="/reports/eco.json">Эко-отчёт JSON</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not mongo_ok %}
+<div class="alert error">MongoDB недоступна: архивирование, снимки метрик и восстановление из резервных копий ограничены. Запустите <code>docker compose up -d</code>.</div>
+{% endif %}
+
+<div class="grid cards-4">
+  <div class="card stat index-card">
+    <div class="label">Интегральный индекс экологичности</div>
+    <div class="value">{{ m.index }}</div>
+    <div class="sub"><span class="badge {{ m.grade_css }}">{{ m.grade_label }}</span> из 100 · {{ m.generated_at|fmt_dt }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Объекты данных</div>
+    <div class="value">{{ m.volume.total_count }}</div>
+    <div class="sub">в архиве: {{ m.archived_count }} · удалено: {{ m.deleted_count }}</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Объём активного хранения</div>
+    <div class="value">{{ m.volume.total_bytes|bytes }}</div>
+    <div class="sub">избыточно/неактуально: {{ m.cost.wasteful_share|pct }} ({{ m.cost.wasteful_bytes|bytes }})</div>
+  </div>
+  <div class="card stat">
+    <div class="label">Затраты на хранение</div>
+    <div class="value">{{ m.cost.monthly_cost|money }}</div>
+    <div class="sub">энергия: {{ m.cost.monthly_kwh|energy }} / мес · пользователей: {{ users_count }}</div>
+  </div>
+</div>
+
+<div class="grid cards-4">
+  {% for key, label in [('volume','Объём'), ('redundancy','Избыточность'), ('freshness','Актуальность'), ('quality','Качество')] %}
+  <div class="card stat">
+    <div class="label">{{ label }} · токсичность</div>
+    <div class="value">{{ m.toxicities[key]|pct }}</div>
+    <div class="sub">вес {{ m.weights[key] }} · вклад в потерю индекса: −{{ m.contributions[key] }} п.</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid cards-2">
+  <div class="card">
+    <h3>Объём по категориям данных</h3>
+    <div class="chart-box"><canvas id="chartCategory"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>Объём по типам файлов</h3>
+    <div class="chart-box"><canvas id="chartType"></canvas></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Динамика интегрального индекса (снимки в MongoDB)</h3>
+  {% if history %}
+  <div class="chart-box tall"><canvas id="chartHistory"></canvas></div>
+  {% else %}
+  <p class="muted">Снимков пока нет. Дата-стюард или администратор может зафиксировать срез кнопкой «Зафиксировать срез метрик».</p>
+  {% endif %}
+</div>
+
+<div class="grid cards-2">
+  <div class="card">
+    <h3>Детализация компонент</h3>
+    <table>
+      <tr><th>Компонента</th><th>Показатели</th></tr>
+      <tr><td>Объём</td><td>рост: {{ m.volume.growth_rate|pct }}, квота: {{ m.volume.quota_bytes|bytes }}, токсичность роста: {{ m.volume.growth_tox }}, квоты: {{ m.volume.quota_tox }}</td></tr>
+      <tr><td>Избыточность</td><td>дубликаты: {{ m.redundancy.duplicate_count }} ({{ m.redundancy.duplicate_bytes|bytes }}, {{ m.redundancy.duplicate_groups }} групп, {{ m.redundancy.duplicate_share|pct }}); резервные/производные: {{ m.redundancy.backup_derived_count }} ({{ m.redundancy.backup_derived_bytes|bytes }}, {{ m.redundancy.backup_derived_share|pct }}); сжимаемость: {{ m.redundancy.compressibility|pct }}</td></tr>
+      <tr><td>Актуальность</td><td>«тёмные»: {{ m.freshness.dark_count }} ({{ m.freshness.dark_bytes|bytes }}, {{ m.freshness.dark_share|pct }}, порог {{ m.freshness.dark_days|int }} дн.); просрочено: {{ m.freshness.expired_count }} ({{ m.freshness.expired_bytes|bytes }}, {{ m.freshness.expired_share|pct }}); средний возраст: {{ m.freshness.avg_age_days }} дн. (макс. {{ m.freshness.max_age_days }})</td></tr>
+      <tr><td>Качество</td><td>записей: {{ m.quality.total_records }}; пустые поля: {{ m.quality.totals.empty }} ({{ m.quality.shares.empty|pct }}); нарушения правил: {{ m.quality.totals.verify }} ({{ m.quality.shares.verify|pct }}); аномалии: {{ m.quality.totals.anomaly }} ({{ m.quality.shares.anomaly|pct }})</td></tr>
+    </table>
+    <h3>Обоснование весов</h3>
+    <ul class="reco-list small">
+      {% for k, txt in m.weight_rationale.items() %}<li><b>{{ k }}</b>: {{ txt }}</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Рекомендации по снижению токсичности данных</h3>
+    {% if m.recommendations %}
+    <table>
+      <tr><th>Мера</th><th>Объектов</th><th>Высвобождение</th></tr>
+      {% for r in m.recommendations %}
+      <tr><td><b>{{ r.title }}</b><br><span class="muted small">{{ r.detail }}</span></td><td>{{ r.count }}</td><td>{{ r.freed_bytes|bytes }}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="muted">Существенных проблем не выявлено.</p>{% endif %}
+    <h3>Прогноз после выполнения рекомендаций</h3>
+    <table>
+      <tr><td>Текущий индекс</td><td><b>{{ m.forecast.current_index }}</b></td></tr>
+      <tr><td>Прогнозируемый индекс</td><td><b>{{ m.forecast.projected_index }}</b> ({{ '%+.1f'|format(m.forecast.delta_index) }} п.)</td></tr>
+      <tr><td>Высвобождается объектов</td><td>{{ m.forecast.freed_count }} ({{ m.forecast.freed_bytes|bytes }})</td></tr>
+      <tr><td>Экономия</td><td>{{ m.forecast.monthly_cost_saving|money }} / мес · {{ m.forecast.monthly_kwh_saving|energy }} / мес</td></tr>
+    </table>
+    <p class="muted small">Прогноз предполагает удаление дубликатов, просроченных и «тёмных» данных, архивирование устаревших версий и устранение дефектов качества.</p>
+  </div>
+</div>
+
+<script>
+const catData = {{ m.volume.by_category | tojson }};
+const typeData = {{ m.volume.by_type | tojson }};
+const history = {{ history | tojson }};
+const palette = ["#1f6feb", "#1a7f37", "#b45309", "#c62828", "#6b21a8", "#0e7490", "#9d174d", "#475467", "#ca8a04", "#2563eb"];
+
+new Chart(document.getElementById("chartCategory"), {
+  type: "doughnut",
+  data: {
+    labels: Object.keys(catData),
+    datasets: [{ data: Object.values(catData).map(v => v.bytes), backgroundColor: palette }]
+  },
+  options: { maintainAspectRatio: false, plugins: { legend: { position: "right" } } }
+});
+
+new Chart(document.getElementById("chartType"), {
+  type: "bar",
+  data: {
+    labels: Object.keys(typeData),
+    datasets: [{ label: "Байт", data: Object.values(typeData).map(v => v.bytes), backgroundColor: palette }]
+  },
+  options: {
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: { y: { beginAtZero: true } }
+  }
+});
+
+const histEl = document.getElementById("chartHistory");
+if (histEl) {
+  new Chart(histEl, {
+    type: "line",
+    data: {
+      labels: history.map(h => h.ts),
+      datasets: [{
+        label: "Интегральный индекс",
+        data: history.map(h => h.index),
+        borderColor: "#1f6feb",
+        backgroundColor: "rgba(31,111,235,.12)",
+        fill: true,
+        tension: 0.25
+      }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      scales: { y: { suggestedMin: 0, suggestedMax: 100 } }
+    }
+  });
+}
+</script>
+{% endblock %}
