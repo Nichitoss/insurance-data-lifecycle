@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+app.db
+app.db-journal
+.env
+source_data/
+backups/
+*.log
+.pytest_cache/
+.idea/
+.vscode/
