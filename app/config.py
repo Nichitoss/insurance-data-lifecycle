@@ -44,8 +44,8 @@ class Settings:
             "AUTHOR_EXPERIENCE",
             "Python, SQL, FastAPI, SQLAlchemy, PostgreSQL/SQLite, MongoDB, Docker, Git",
         )
-        self.author_start = os.getenv("AUTHOR_START", "16.12.2026")
-        self.author_end = os.getenv("AUTHOR_END", "20.01.2027")
+        self.author_start = os.getenv("AUTHOR_START", "25.11.2026")
+        self.author_end = os.getenv("AUTHOR_END", "20.12.2026")
 
 
 settings = Settings()
