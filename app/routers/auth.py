@@ -31,7 +31,7 @@ def login_submit(request: Request, username: str = Form(""), password: str = For
     if not account or not verify_password(password, account.password_hash):
         return render(request, "login.html", error="Неверное имя пользователя или пароль", username=username, status_code=400)
     if not account.is_active:
-        return render(request, "login.html", error="Учётная запись заблокирована администратором", username=username, status_code=403)
+        return render(request, "login.html", error="Учётная запись не активна: ожидает активации администратором или заблокирована", username=username, status_code=403)
     request.session.clear()
     request.session["user_id"] = account.id
     log_action(db, account, "auth.login", "user", account.id, "успешный вход")
@@ -64,11 +64,11 @@ def register_submit(request: Request, username: str = Form(""), fio: str = Form(
     if error:
         return render(request, "register.html", error=error, username=username, fio=fio, email=email, status_code=400)
     account = User(username=username, fio=fio.strip(), email=email.strip(),
-                   password_hash=hash_password(password), role=Role.OWNER.value, is_active=True)
+                   password_hash=hash_password(password), role=Role.AUDITOR.value, is_active=False)
     db.add(account)
     db.commit()
-    log_action(db, account, "auth.register", "user", account.id, f"роль={account.role}")
-    flash(request, "Регистрация выполнена. Войдите в систему.", "ok")
+    log_action(db, account, "auth.register", "user", account.id, f"роль={account.role}, ожидает активации")
+    flash(request, "Заявка на регистрацию принята. Администратор хранилища активирует учётную запись и назначит роль.", "ok")
     return RedirectResponse("/login", status_code=303)
 
 
